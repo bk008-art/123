@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 社群貼文檢查器 — Media Literacy Report</title>
+    <!-- 引入 Google Fonts：Playfair Display、Noto Serif TC、Noto Sans TC -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;600&family=Noto+Serif+TC:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        paper: '#FAF9F6',
+                        ink: '#141414',
+                        muted: '#6B6560',
+                        wine: '#8C2D19',
+                        sand: '#F0EDE6',
+                        wineTint: '#F6E8E5',
+                    },
+                    fontFamily: {
+                        display: ['"Playfair Display"', 'Georgia', 'serif'],
+                        serifTC: ['"Noto Serif TC"', 'serif'],
+                        sansTC: ['"Noto Sans TC"', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* 基礎編輯風設定 */
+        * {
+            box-sizing: border-box;
+            border-radius: 0px !important; /* 嚴格保持俐落方角 */
+        }
+
+        body {
+            background-color: #FAF9F6;
+            color: #141414;
+            font-family: "Noto Sans TC", -apple-system, BlinkMacSystemFont, sans-serif;
+            -webkit-font-smoothing: antialiased;
+            margin: 0;
+            padding: 0;
+        }
+
+        /* 優雅淡入動畫 */
+        @keyframes editorialFade {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .fade-in {
+            animation: editorialFade 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        /* 進度條滑動 */
+        .progress-track-fill {
+            transition: width 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        /* 可疑字詞高亮：淺米紅底色 + 酒紅細底線 */
+        .hl-flag {
+            background-color: #F6E8E5;
+            color: #8C2D19;
+            border-bottom: 1px solid #8C2D19;
+            padding: 0 3px;
+            font-weight: 500;
+        }
+
+        /* 自訂極簡捲軸 */
+        textarea::-webkit-scrollbar {
+            width: 5px;
+        }
+        textarea::-webkit-scrollbar-track {
+            background: #F0EDE6;
+        }
+        textarea::-webkit-scrollbar-thumb {
+            background: #141414;
+        }
+
+        /* 導覽分頁底線效果 */
+        .nav-tab {
+            position: relative;
+            padding-bottom: 6px;
+            transition: color 0.25s ease;
+        }
+        .nav-tab::after {
+            content: '';
+            position: absolute;
+            left: 0;
+            bottom: 0;
+            width: 0%;
+            height: 1px;
+            background-color: #141414;
+            transition: width 0.3s ease;
+        }
+        .nav-tab.active::after,
+        .nav-tab:hover::after {
+            width: 100%;
+        }
+
+        /* 測驗選項懸停與選中狀態 */
+        .quiz-option {
+            transition: all 0.2s ease;
+        }
+        .quiz-option:hover:not(:disabled) {
+            background-color: #F0EDE6;
+            padding-left: 1.5rem;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between">
+
+    <!-- =========================================
+         1. 頂部刊頭 (Masthead)
+    ========================================== -->
+    <header class="w-full max-w-6xl mx-auto px-5 sm:px-8 pt-6 pb-2">
+        <!-- 最上方刊號與組員資訊 -->
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between border-t border-b border-ink py-2.5 text-[11px] tracking-[0.18em] uppercase text-ink font-medium gap-1">
+            <span class="font-display">ISSUE 01 — MEDIA LITERACY REPORT</span>
+            <span class="font-sansTC tracking-[0.12em] text-muted sm:text-ink">1122553 黃語岑 · 1122565 廖苑均</span>
+        </div>
+
+        <!-- 中央巨大襯線主標題 -->
+        <div class="text-center py-8 sm:py-12 border-b border-ink">
+            <p class="font-display italic text-muted text-sm sm:text-base tracking-widest mb-2">
+                The Algorithmic Awareness Issue
+            </p>
+            <h1 class="font-serifTC text-4xl sm:text-6xl lg:text-7xl font-bold tracking-[0.06em] text-ink leading-tight">
+                AI 社群貼文檢查器
+            </h1>
+            <p class="mt-4 text-xs sm:text-sm text-muted tracking-[0.08em] max-w-xl mx-auto leading-relaxed">
+                在資訊過載與推薦演算法的時代，保持距離、審視情緒、拿回判斷主導權。
+            </p>
+        </div>
+
+        <!-- 極簡水平分頁導覽 -->
+        <nav class="flex justify-center items-center gap-8 sm:gap-14 py-4 border-b border-ink/20" role="tablist">
+            <button id="tab-checker" onclick="switchPage('checker')" 
+                class="nav-tab active text-xs sm:text-sm tracking-[0.16em] uppercase font-medium text-ink">
+                <span class="font-display mr-1.5">01.</span>貼文風險檢查
+            </button>
+            <button id="tab-quiz" onclick="switchPage('quiz')" 
+                class="nav-tab text-xs sm:text-sm tracking-[0.16em] uppercase font-medium text-muted hover:text-ink">
+                <span class="font-display mr-1.5">02.</span>演算法陷阱測驗
+            </button>
+        </nav>
+    </header>
+
+    <!-- =========================================
+         2. 主要內容區
+    ========================================== -->
+    <main class="w-full max-w-6xl mx-auto px-5 sm:px-8 py-8 sm:py-12 flex-grow">
+
+        <!-- *****************************************
+             頁面 01：貼文風險檢查（左右雙欄雜誌版面）
+        ****************************************** -->
+        <section id="page-checker" class="fade-in">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-0">
+
+                <!-- 左欄：輸入區 (佔 5 欄) -->
+                <div class="lg:col-span-5 lg:pr-10 lg:border-r lg:border-ink flex flex-col">
+                    <div class="mb-6">
+                        <p class="font-display text-xs tracking-[0.2em] uppercase text-muted mb-1">Input Manuscript</p>
+                        <h2 class="font-serifTC text-2xl font-semibold tracking-wide text-ink">貼上待檢視的貼文</h2>
+                        <p class="text-xs sm:text-sm text-muted mt-2 leading-relaxed">
+                            將你在 Instagram、TikTok、YouTube 或社群群組中看到的聳動內容貼於下方，系統將依據語氣特徵進行演算法誘惑度分析。
+                        </p>
+                    </div>
+
+                    <!-- 文字框：極簡細線框 -->
+                    <div class="relative mb-5">
+                        <label for="post-input" class="block text-[11px] uppercase tracking-[0.15em] text-muted mb-2 font-display">
+                            Paste Text Below
+                        </label>
+                        <textarea id="post-input" rows="8" 
+                            placeholder="請在此輸入或貼上社群貼文內容……"
+                            class="w-full bg-paper border border-ink/40 focus:border-ink focus:outline-none p-4 text-sm sm:text-base leading-relaxed text-ink placeholder-muted/50 resize-none transition-colors"></textarea>
+                    </div>
+
+                    <!-- 錯誤提示文字（無彈窗） -->
+                    <p id="input-error" class="hidden text-xs text-wine mb-4 border-l-2 border-wine pl-3 py-1 bg-wineTint">
+                        請先輸入一段社群貼文，或點擊下方範例快速載入。
+                    </p>
+
+                    <!-- 純黑方角執行按鈕 -->
+                    <button onclick="analyzePost()" 
+                        class="w-full py-3.5 px-6 bg-ink text-paper text-xs sm:text-sm tracking-[0.22em] uppercase font-medium hover:bg-wine transition-colors cursor-pointer">
+                        開始檢測貼文
+                    </button>
+
+                    <!-- 低調方角範例按鈕 -->
+                    <div class="mt-8 pt-6 border-t border-ink/20">
+                        <p class="text-[11px] uppercase tracking-[0.16em] text-muted mb-3 font-display">
+                            Load Editorial Samples
+                        </p>
+                        <div class="flex flex-col gap-2">
+                            <button onclick="loadSample('health')" 
+                                class="text-left text-xs sm:text-sm py-2 px-3 border border-ink/25 text-ink hover:border-ink hover:bg-sand transition-colors flex justify-between items-center cursor-pointer">
+                                <span>載入範例：誇大健康貼文</span>
+                                <span class="font-display text-muted">→</span>
+                            </button>
+                            <button onclick="loadSample('polarize')" 
+                                class="text-left text-xs sm:text-sm py-2 px-3 border border-ink/25 text-ink hover:border-ink hover:bg-sand transition-colors flex justify-between items-center cursor-pointer">
+                                <span>載入範例：製造對立貼文</span>
+                                <span class="font-display text-muted">→</span>
+                            </button>
+                            <button onclick="loadSample('finance')" 
+                                class="text-left text-xs sm:text-sm py-2 px-3 border border-ink/25 text-ink hover:border-ink hover:bg-sand transition-colors flex justify-between items-center cursor-pointer">
+                                <span>載入範例：假投資理財</span>
+                                <span class="font-display text-muted">→</span>
+                            </button>
+                        </div>
+                        <div class="mt-4 flex justify-end">
+                            <button onclick="clearAll()" class="text-xs text-muted hover:text-ink underline underline-offset-4 cursor-pointer">
+                                清空內容
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 右欄：檢測報告單 (佔 7 欄) -->
+                <div class="lg:col-span-7 lg:pl-12">
+                    <!-- 尚未檢測時的優雅空白狀態 -->
+                    <div id="report-placeholder" class="h-full min-h-[380px] flex flex-col justify-center items-center text-center border border-dashed border-ink/25 p-8 sm:p-12 bg-sand/40">
+                        <p class="font-display italic text-2xl sm:text-3xl text-ink/80 mb-3">Awaiting Analysis</p>
+                        <p class="text-xs sm:text-sm text-muted max-w-sm leading-relaxed">
+                            貼上社群貼文並點擊「開始檢測貼文」，此處將展開完整的演算法誘惑指數、心理偏誤剖析與查證檔案。
+                        </p>
+                    </div>
+
+                    <!-- 檢測完成後的報告單內容 -->
+                    <div id="report-content" class="hidden fade-in space-y-9">
+                        
+                        <!-- 1. 超大襯線指數與極細進度條 -->
+                        <div class="border-b border-ink pb-7">
+                            <div class="flex flex-wrap items-end justify-between gap-4 mb-4">
+                                <div>
+                                    <p class="font-display text-xs tracking-[0.2em] uppercase text-muted mb-1">
+                                        Algorithmic Lure Index
+                                    </p>
+                                    <h3 class="font-serifTC text-xl sm:text-2xl font-semibold text-ink">
+                                        演算法誘惑指數
+                                    </h3>
+                                </div>
+                                <div class="flex items-baseline gap-2">
+                                    <span id="score-number" class="font-display text-6xl sm:text-7xl font-normal text-ink leading-none tabular-nums">0</span>
+                                    <span class="font-display text-xl text-muted">/ 100</span>
+                                </div>
+                            </div>
+
+                            <!-- 極細無圓角進度條 -->
+                            <div class="w-full h-[2px] bg-ink/15 relative overflow-hidden">
+                                <div id="score-bar" class="h-full bg-wine progress-track-fill" style="width: 0%;"></div>
+                            </div>
+
+                            <div class="flex items-center justify-between mt-3">
+                                <span id="risk-label" class="text-xs tracking-[0.16em] uppercase font-medium text-wine"></span>
+                                <span class="text-[11px] font-display text-muted">LOW 00 — 35 — 70 — 100 HIGH</span>
+                            </div>
+
+                            <p id="risk-summary" class="mt-4 text-sm text-ink/90 leading-relaxed bg-sand p-4 border-l-2 border-ink"></p>
+                        </div>
+
+                        <!-- 2. 原文檢視區（高亮可疑字詞） -->
+                        <div class="border-b border-ink pb-7">
+                            <div class="flex items-baseline justify-between mb-3">
+                                <h4 class="font-serifTC text-lg font-semibold text-ink">原文檢視與風險標記</h4>
+                                <span class="text-[11px] tracking-[0.14em] uppercase text-muted font-display">Annotated Text</span>
+                            </div>
+                            <div id="annotated-text" class="text-sm sm:text-[15px] leading-[1.95] text-ink/95 whitespace-pre-wrap break-words py-2"></div>
+                            <p id="flagged-count-note" class="text-xs text-muted mt-2"></p>
+                        </div>
+
+                        <!-- 3. 觸發的心理與演算法機制 -->
+                        <div class="border-b border-ink pb-7">
+                            <div class="flex items-baseline justify-between mb-4">
+                                <h4 class="font-serifTC text-lg font-semibold text-ink">觸發的心理與演算法機制</h4>
+                                <span class="text-[11px] tracking-[0.14em] uppercase text-muted font-display">Psychological Triggers</span>
+                            </div>
+                            <div id="mechanism-list" class="divide-y divide-ink/20"></div>
+                        </div>
+
+                        <!-- 4. 查證行動建議 -->
+                        <div>
+                            <div class="flex items-baseline justify-between mb-4">
+                                <h4 class="font-serifTC text-lg font-semibold text-ink">查證行動建議</h4>
+                                <span class="text-[11px] tracking-[0.14em] uppercase text-muted font-display">Verification Checklist</span>
+                            </div>
+                            <ol class="divide-y divide-ink/20 text-sm">
+                                <li class="py-3.5 flex gap-4">
+                                    <span class="font-display text-wine font-semibold w-6 shrink-0">I.</span>
+                                    <div>
+                                        <p class="font-medium text-ink">反問自己：為什麼我會看到這則內容？</p>
+                                        <p class="text-xs text-muted mt-1 leading-relaxed">演算法優先推送最容易引發情緒與停留的貼文，而非最客觀或對你最有益的資訊。</p>
+                                    </div>
+                                </li>
+                                <li class="py-3.5 flex gap-4">
+                                    <span class="font-display text-wine font-semibold w-6 shrink-0">II.</span>
+                                    <div>
+                                        <p class="font-medium text-ink">確認原始來源與發布日期</p>
+                                        <p class="text-xs text-muted mt-1 leading-relaxed">檢查發文帳號是否具備專業背景或官方公信力，並留意是否為缺乏日期的舊聞重發。</p>
+                                    </div>
+                                </li>
+                                <li class="py-3.5 flex gap-4">
+                                    <span class="font-display text-wine font-semibold w-6 shrink-0">III.</span>
+                                    <div>
+                                        <p class="font-medium text-ink">主動搜尋不同立場與查核報告</p>
+                                        <p class="text-xs text-muted mt-1 leading-relaxed">跳脫首頁推薦流，以關鍵字比對主流媒體報導或「台灣事實查核中心」的查證結果。</p>
+                                    </div>
+                                </li>
+                            </ol>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- *****************************************
+             頁面 02：演算法陷阱測驗（極簡編輯風）
+        ****************************************** -->
+        <section id="page-quiz" class="hidden fade-in max-w-3xl mx-auto">
+            
+            <!-- 測驗進行中 -->
+            <div id="quiz-active">
+                <div class="flex items-end justify-between border-b border-ink pb-4 mb-8">
+                    <div>
+                        <p class="font-display text-xs tracking-[0.2em] uppercase text-muted mb-1">Interactive Quiz</p>
+                        <h2 id="quiz-category" class="font-serifTC text-2xl font-semibold text-ink">平台與演算法情境測驗</h2>
+                    </div>
+                    <div class="font-display text-3xl text-ink">
+                        <span id="quiz-current">01</span><span class="text-muted text-lg"> / 05</span>
+                    </div>
+                </div>
+
+                <!-- 極細進度線 -->
+                <div class="w-full h-[1px] bg-ink/15 mb-8">
+                    <div id="quiz-progress" class="h-[2px] -mt-[0.5px] bg-ink progress-track-fill" style="width: 20%;"></div>
+                </div>
+
+                <!-- 題目正文 -->
+                <div class="mb-8">
+                    <p id="quiz-question" class="font-serifTC text-xl sm:text-2xl leading-relaxed text-ink font-medium"></p>
+                </div>
+
+                <!-- 選項清單 -->
+                <div id="quiz-options" class="border-t border-ink/25 divide-y divide-ink/25 mb-8"></div>
+
+                <!-- 即時展開的解析區 -->
+                <div id="quiz-feedback" class="hidden fade-in border-t border-b border-ink py-6 px-4 bg-sand mb-8">
+                    <p id="feedback-status" class="font-display text-xs tracking-[0.2em] uppercase font-semibold mb-2"></p>
+                    <p id="feedback-text" class="text-sm text-ink leading-relaxed"></p>
+                </div>
+
+                <!-- 下一題按鈕 -->
+                <div class="flex justify-end">
+                    <button id="next-btn" onclick="nextQuestion()" 
+                        class="hidden py-3 px-8 bg-ink text-paper text-xs tracking-[0.2em] uppercase hover:bg-wine transition-colors cursor-pointer">
+                        下一題 →
+                    </button>
+                </div>
+            </div>
+
+            <!-- 測驗結算畫面 -->
+            <div id="quiz-result" class="hidden fade-in text-center py-10 border-t border-b border-ink">
+                <p class="font-display text-xs tracking-[0.25em] uppercase text-muted mb-3">Final Editorial Assessment</p>
+                <div class="font-display text-7xl sm:text-8xl text-ink leading-none mb-2">
+                    <span id="final-score">0</span><span class="text-2xl text-muted"> / 100</span>
+                </div>
+                <p id="final-title" class="font-serifTC text-2xl sm:text-3xl font-semibold text-wine mt-4 mb-4">清醒的資訊策展人</p>
+                <p id="final-comment" class="text-sm sm:text-base text-muted max-w-lg mx-auto leading-relaxed mb-10"></p>
+
+                <div class="flex flex-wrap justify-center gap-4">
+                    <button onclick="restartQuiz()" 
+                        class="py-3 px-8 bg-ink text-paper text-xs tracking-[0.2em] uppercase hover:bg-wine transition-colors cursor-pointer">
+                        重新測驗
+                    </button>
+                    <button onclick="switchPage('checker')" 
+                        class="py-3 px-8 border border-ink text-ink text-xs tracking-[0.2em] uppercase hover:bg-sand transition-colors cursor-pointer">
+                        前往貼文風險檢查
+                    </button>
+                </div>
+            </div>
+
+        </section>
+
+    </main>
+
+    <!-- =========================================
+         3. 頁尾 (Footer)
+    ========================================== -->
+    <footer class="w-full max-w-6xl mx-auto px-5 sm:px-8 py-8 mt-12 border-t border-ink">
+        <div class="flex flex-col sm:flex-row justify-between items-center gap-3 text-[11px] tracking-[0.14em] text-muted uppercase">
+            <span class="font-display">AI Social Post Checker — Offline Ready</span>
+            <span class="font-sansTC">媒體識讀期末報告 · 1122553 黃語岑 · 1122565 廖苑均</span>
+        </div>
+    </footer>
+
+    <!-- =========================================
+         4. JavaScript 核心邏輯
+    ========================================== -->
+    <script>
+        /* ---------- 頁面切換 ---------- */
+        function switchPage(page) {
+            const checkerPage = document.getElementById('page-checker');
+            const quizPage = document.getElementById('page-quiz');
+            const tabChecker = document.getElementById('tab-checker');
+            const tabQuiz = document.getElementById('tab-quiz');
+
+            if (page === 'checker') {
+                checkerPage.classList.remove('hidden');
+                quizPage.classList.add('hidden');
+                tabChecker.classList.add('active', 'text-ink');
+                tabChecker.classList.remove('text-muted');
+                tabQuiz.classList.remove('active', 'text-ink');
+                tabQuiz.classList.add('text-muted');
+            } else {
+                checkerPage.classList.add('hidden');
+                quizPage.classList.remove('hidden');
+                tabQuiz.classList.add('active', 'text-ink');
+                tabQuiz.classList.remove('text-muted');
+                tabChecker.classList.remove('active', 'text-ink');
+                tabChecker.classList.add('text-muted');
+            }
+        }
+
+        /* ---------- 貼文範例庫 ---------- */
+        const SAMPLES = {
+            health: "震驚！！醫生都不敢說的秘密，每天早上空腹喝一杯溫檸檬鹽水，保證100%徹底殺死癌細胞！錯過後悔一輩子，看到這篇必看，拜託趕快轉傳給身邊每一位家人朋友！",
+            polarize: "看了真的氣死，這些人根本都在騙我們！腦殘才會相信那種說法，清醒一點好不好！！演算法絕對不會告訴你的真相，現在不轉發以後就完了，同意的留言區刷起來！",
+            finance: "限量最後10個名額！知名財經權威親口證實，加入這個免費VIP群組跟著操作，絕對穩賺不賠、每月保證獲利50%！再猶豫就要錯過唯一翻身的機會了，馬上點擊連結領取！"
+        };
+
+        /* ---------- 風險關鍵字庫與心理機制映射 ---------- */
+        const RULES = {
+            negativity: {
+                name: '注意力偏誤 (Negativity Bias)',
+                words: ['震驚', '氣死', '可怕', '太扯', '崩潰', '不敢說', '秘密', '驚呆', '嚇壞', '救命', '騙我們'],
+                desc: '大腦在演化上優先鎖定威脅、驚悚或強烈負面情緒的資訊。貼文刻意放大情緒，以收割你的停留時間與點擊率。'
+            },
+            confirmation: {
+                name: '自我確認偏誤 (Confirmation Bias)',
+                words: ['絕對', '100%', '保證', '徹底', '一定', '穩賺不賠', '唯一', '真相', '百分百', '奇蹟', '完全治癒'],
+                desc: '使用過度武斷的詞彙，讓人誤以為事情非黑即白、缺乏例外空間，進而強化既有立場並忽略反面證據。'
+            },
+            fomo: {
+                name: '錯失恐懼 (FOMO & Urgency)',
+                words: ['錯過後悔', '限時', '限量', '最後', '現在不', '必看', '趕快轉傳', '轉發', '馬上點擊', '刷起來', '以後就完了'],
+                desc: '透過人為製造的急迫感與「不看／不轉傳就吃虧」的壓力，壓縮你冷靜查證的時間。'
+            },
+            polarization: {
+                name: '同溫層極化 (Echo Chamber Polarization)',
+                words: ['這些人', '腦殘', '清醒一點', '根本都在', '蠢', '敵人', '抵制', '可悲', '垃圾'],
+                desc: '利用貼標籤與對立語言激起憤怒與站隊情緒；留言區的爭吵會被演算法解讀為高互動，進一步擴大貼文擴散。'
+            }
+        };
+
+        const SOURCE_CLUES = ['年', '月', '日', '根據', '報導', '官網', '新聞稿', '衛福部', '研究', '發表於', '指出', '統計'];
+
+        function loadSample(type) {
+            document.getElementById('post-input').value = SAMPLES[type];
+            document.getElementById('input-error').classList.add('hidden');
+            analyzePost();
+        }
+
+        function clearAll() {
+            document.getElementById('post-input').value = '';
+            document.getElementById('input-error').classList.add('hidden');
+            document.getElementById('report-content').classList.add('hidden');
+            document.getElementById('report-placeholder').classList.remove('hidden');
+        }
+
+        function escapeHtml(text) {
+            return text
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function analyzePost() {
+            const raw = document.getElementById('post-input').value.trim();
+            const errEl = document.getElementById('input-error');
+            const placeholderEl = document.getElementById('report-placeholder');
+            const contentEl = document.getElementById('report-content');
+
+            if (!raw) {
+                errEl.classList.remove('hidden');
+                return;
+            }
+            errEl.classList.add('hidden');
+
+            let totalScore = 0;
+            let matchedKeywords = [];
+            const triggeredMechanisms = [];
+
+            // 檢查四大心理機制
+            Object.values(RULES).forEach(rule => {
+                const hits = rule.words.filter(w => raw.includes(w));
+                if (hits.length > 0) {
+                    matchedKeywords.push(...hits);
+                    totalScore += Math.min(28, hits.length * 10);
+                    triggeredMechanisms.push({
+                        title: rule.name,
+                        desc: rule.desc,
+                        hits: hits
+                    });
+                }
+            });
+
+            // 檢查連續煽動標點
+            const puncts = raw.match(/[！!？?]{2,}/g) || [];
+            if (puncts.length > 0) {
+                totalScore += Math.min(16, puncts.length * 8);
+            }
+
+            // 檢查是否缺乏明確來源或日期
+            const hasSource = SOURCE_CLUES.some(s => raw.includes(s));
+            if (!hasSource) {
+                totalScore += 14;
+                triggeredMechanisms.push({
+                    title: '來源與時間脈絡缺失 (Missing Context)',
+                    desc: '貼文未提及具體日期、官方機構或可查證的原始出處，無法確認是否為斷章取義或舊聞重發。',
+                    hits: ['無明確來源']
+                });
+            }
+
+            totalScore = Math.min(100, totalScore);
+
+            // 更新指數與進度條
+            document.getElementById('score-number').textContent = totalScore;
+            document.getElementById('score-bar').style.width = totalScore + '%';
+
+            const labelEl = document.getElementById('risk-label');
+            const summaryEl = document.getElementById('risk-summary');
+
+            if (totalScore < 35) {
+                labelEl.textContent = 'LOW RISK · 語氣相對節制';
+                summaryEl.textContent = '此貼文未明顯呈現強烈煽動或操弄情緒的特徵，語氣偏向客觀陳述。仍建議在分享重要資訊前，簡單確認發布時間與原始來源。';
+            } else if (totalScore < 70) {
+                labelEl.textContent = 'MODERATE RISK · 具演算法誘惑特徵';
+                summaryEl.textContent = '此貼文包含部分誇大、絕對化或缺乏來源的表達，這類語氣較容易獲得高互動並被演算法放大。請保持距離，進一步交叉查證。';
+            } else {
+                labelEl.textContent = 'HIGH RISK · 高度疑似操弄型貼文';
+                summaryEl.textContent = '警告：此貼文同時觸發多項心理偏誤與煽動性修辭，極可能為了騙取流量、煽動對立或散布不實訊息而設計。建議切勿輕信、留言或轉傳。';
+            }
+
+            // 原文高亮標記
+            const uniqueKeywords = [...new Set(matchedKeywords)].sort((a, b) => b.length - a.length);
+            let annotated = escapeHtml(raw);
+            annotated = annotated.replace(/([！!？?]{2,})/g, '<span class="hl-flag">$1</span>');
+            uniqueKeywords.forEach(kw => {
+                const escapedKw = escapeHtml(kw);
+                annotated = annotated.replace(new RegExp(escapedKw, 'g'), `<span class="hl-flag">${escapedKw}</span>`);
+            });
+            document.getElementById('annotated-text').innerHTML = annotated;
+            document.getElementById('flagged-count-note').textContent = 
+                uniqueKeywords.length > 0 || puncts.length > 0
+                    ? `共標記 ${uniqueKeywords.length} 組風險字詞${puncts.length > 0 ? `與 ${puncts.length} 處連續煽動標點` : ''}。`
+                    : '未在內文中偵測到預設的高風險關鍵字。';
+
+            // 渲染心理機制清單
+            const listEl = document.getElementById('mechanism-list');
+            if (triggeredMechanisms.length === 0) {
+                listEl.innerHTML = `
+                    <div class="py-4 text-sm text-muted">
+                        未偵測到明顯的心理偏誤觸發訊號。
+                    </div>
+                `;
+            } else {
+                listEl.innerHTML = triggeredMechanisms.map((m, idx) => `
+                    <div class="py-4 flex gap-4">
+                        <span class="font-display text-lg text-ink/50 w-7 shrink-0">0${idx + 1}</span>
+                        <div>
+                            <h5 class="text-sm sm:text-base font-medium text-ink">${m.title}</h5>
+                            <p class="text-xs sm:text-sm text-muted mt-1 leading-relaxed">${m.desc}</p>
+                            <p class="text-[11px] text-wine mt-2 tracking-wide">
+                                偵測線索：${m.hits.join(' / ')}
+                            </p>
+                        </div>
+                    </div>
+                `).join('');
+            }
+
+            placeholderEl.classList.add('hidden');
+            contentEl.classList.remove('hidden');
+        }
+
+        /* ---------- 頁面 02：演算法陷阱測驗 ---------- */
+        const QUIZ_DATA = [
+            {
+                category: 'TikTok · 短影音滑動機制',
+                question: '原本只想滑 5 分鐘短影音，回過神卻過了 1 個半小時。這種「不知不覺停不下來」的體驗，主要與哪一項設計有關？',
+                options: [
+                    '取消翻頁設計、無縫銜接下一支影片的「無阻力滾動」與間歇性強化',
+                    '手機螢幕亮度會自動催眠大腦',
+                    '平台強制規定使用者每日最低觀看時數'
+                ],
+                answer: 0,
+                explanation: 'TikTok 等短影音平台透過無縫自動播放與隨機性獎勵（類似吃角子老虎機），讓大腦持續分泌多巴胺並瓦解自制力防線，讓人失去主動停止的節奏。'
+            },
+            {
+                category: 'Instagram · 外貌焦慮與社會比較',
+                question: '在 Instagram 上頻繁瀏覽網紅的精緻生活與完美身材後，開始對自己感到焦慮與不滿。我們應該如何正確解讀這些畫面？',
+                options: [
+                    '代表自己的努力完全不夠，應該立刻效仿所有生活習慣',
+                    '社群呈現的是高度篩選與修飾的「精選片段」，不等於他人的完整真實生活',
+                    '按讚數與追蹤數客觀反映了一個在現實中的真實價值'
+                ],
+                answer: 1,
+                explanation: '社會比較往往建立在「拿自己的日常，去比別人的精選」上。提醒自己照片背後的篩選與商業目的，才能減少不必要的焦慮與自我懷疑。'
+            },
+            {
+                category: 'YouTube · 推薦循環與資訊偏差',
+                question: '當你在 YouTube 看完一部立場鮮明的評論影片後，首頁開始湧入大量觀點相似、標題更聳動的影片。這個現象稱為什麼？',
+                options: [
+                    '系統客觀性校準',
+                    '網路連線快取錯誤',
+                    '資訊繭房與確認偏誤的自我強化循環'
+                ],
+                answer: 2,
+                explanation: '推薦演算法的目標是預測「你最可能點擊與停留」的內容，而非提供「最平衡完整」的資訊。長期只看單一立場，容易陷入同溫層並固化偏見。'
+            },
+            {
+                category: '演算法訊號 · 推薦邏輯',
+                question: '推薦系統主要會依據下列哪一組使用者行為訊號，來決定下一則要推送什麼貼文或影片給你？',
+                options: [
+                    '你手機的電量與所在教室的樓層',
+                    '看過什麼、停留多久（完播率），以及按讚、留言、分享等互動行為',
+                    '你過去一年購買過的紙本書籍數量'
+                ],
+                answer: 1,
+                explanation: '演算法就像看不見的內容推薦員，它會持續追蹤你的觀看紀錄、停留時間與主動互動，動態調整並排序最能留住你注意力的內容。'
+            },
+            {
+                category: '媒體識讀 · 面對聳動內容的對策',
+                question: '當你在社群滑到一則充滿情緒謾罵、且標題寫著「不轉傳就完了」的貼文時，下列哪種做法最能「拿回主導權」？',
+                options: [
+                    '立刻在留言區怒罵發文者，表達自己的不滿',
+                    '寧可信其有，先轉傳到群組提醒親友',
+                    '保持冷靜、不急著互動，先查證來源日期並比對不同立場的報導'
+                ],
+                answer: 2,
+                explanation: '在演算法眼中，「留言吵架」同樣是高互動訊號，反而會幫助聳動貼文獲得更多曝光。最聰明的做法是先暫停情緒、進行查證，再決定是否轉傳。'
+            }
+        ];
+
+        let currentQ = 0;
+        let score = 0;
+        let locked = false;
+
+        function renderQuestion() {
+            const q = QUIZ_DATA[currentQ];
+            locked = false;
+
+            document.getElementById('quiz-category').textContent = q.category;
+            document.getElementById('quiz-current').textContent = String(currentQ + 1).padStart(2, '0');
+            document.getElementById('quiz-progress').style.width = `${((currentQ + 1) / QUIZ_DATA.length) * 100}%`;
+            document.getElementById('quiz-question').textContent = q.question;
+
+            const optsEl = document.getElementById('quiz-options');
+            optsEl.innerHTML = q.options.map((opt, idx) => `
+                <button onclick="selectOption(${idx})" data-idx="${idx}"
+                    class="quiz-option w-full text-left py-4 px-2 flex items-start gap-4 text-sm sm:text-base text-ink cursor-pointer">
+                    <span class="font-display text-muted w-6 shrink-0 pt-0.5">${['A', 'B', 'C'][idx]}.</span>
+                    <span class="leading-relaxed">${opt}</span>
+                </button>
+            `).join('');
+
+            document.getElementById('quiz-feedback').classList.add('hidden');
+            document.getElementById('next-btn').classList.add('hidden');
+        }
+
+        function selectOption(selectedIdx) {
+            if (locked) return;
+            locked = true;
+
+            const q = QUIZ_DATA[currentQ];
+            const isCorrect = selectedIdx === q.answer;
+            if (isCorrect) score += 20;
+
+            document.querySelectorAll('.quiz-option').forEach(btn => {
+                btn.disabled = true;
+                const idx = parseInt(btn.getAttribute('data-idx'), 10);
+                if (idx === q.answer) {
+                    btn.classList.add('bg-sand', 'font-medium', 'text-ink');
+                    btn.querySelector('span:first-child').classList.replace('text-muted', 'text-wine');
+                } else if (idx === selectedIdx && !isCorrect) {
+                    btn.classList.add('line-through', 'text-muted');
+                } else {
+                    btn.classList.add('opacity-45');
+                }
+            });
+
+            const fb = document.getElementById('quiz-feedback');
+            const status = document.getElementById('feedback-status');
+            const text = document.getElementById('feedback-text');
+
+            status.textContent = isCorrect ? 'CORRECT · 判斷精準' : 'INSIGHT · 值得留意';
+            status.className = isCorrect 
+                ? 'font-display text-xs tracking-[0.2em] uppercase font-semibold mb-2 text-ink'
+                : 'font-display text-xs tracking-[0.2em] uppercase font-semibold mb-2 text-wine';
+            text.textContent = q.explanation;
+
+            fb.classList.remove('hidden');
+
+            const nextBtn = document.getElementById('next-btn');
+            nextBtn.textContent = currentQ === QUIZ_DATA.length - 1 ? '查看最終評語 →' : '下一題 →';
+            nextBtn.classList.remove('hidden');
+        }
+
+        function nextQuestion() {
+            if (currentQ < QUIZ_DATA.length - 1) {
+                currentQ++;
+                renderQuestion();
+            } else {
+                showQuizResult();
+            }
+        }
+
+        function showQuizResult() {
+            document.getElementById('quiz-active').classList.add('hidden');
+            document.getElementById('quiz-result').classList.remove('hidden');
+            document.getElementById('final-score').textContent = score;
+
+            const titleEl = document.getElementById('final-title');
+            const commentEl = document.getElementById('final-comment');
+
+            if (score === 100) {
+                titleEl.textContent = '清醒的資訊策展人';
+                commentEl.textContent = '你對演算法的推薦邏輯與心理偏誤具有極高的敏銳度。在充滿噪音的社群流裡，你懂得選擇自己真正想看的內容。';
+            } else if (score >= 60) {
+                titleEl.textContent = '審慎的數位觀察家';
+                commentEl.textContent = '你已經具備良好的媒體識讀基礎。只要在面對情緒化貼文時多停頓三秒、確認來源，就能更穩固地避開資訊繭房。';
+            } else {
+                titleEl.textContent = '演算法迷霧中的旅人';
+                commentEl.textContent = '推薦系統本就擅長利用人類大腦的演化弱點。從今天起試著問自己「為什麼我會看到這則內容？」，便是拿回主導權的第一步。';
+            }
+        }
+
+        function restartQuiz() {
+            currentQ = 0;
+            score = 0;
+            document.getElementById('quiz-result').classList.add('hidden');
+            document.getElementById('quiz-active').classList.remove('hidden');
+            renderQuestion();
+        }
+
+        // 初始化
+        renderQuestion();
+    </script>
+</body>
+</html>
